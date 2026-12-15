@@ -29,7 +29,6 @@ networkx==3.6.1
 numpy==2.3.5
 nvidia-ml-py==13.610.43
 opencv-python==5.0.0.93
-opencv-python-headless==5.0.0.93
 packaging==26.3
 pandas==3.0.5
 pi_heif==1.4.0
@@ -58,6 +57,7 @@ sympy==1.14.0
 threadpoolctl==3.6.0
 torch==2.13.0
 torchvision==0.28.0
+trackers==2.7.1
 tqdm==4.70.0
 typer==0.25.1
 typing_extensions==4.16.0

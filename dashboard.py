@@ -7,8 +7,6 @@ from typing import Optional
 import sys
 import os
 
-sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-
 from src.tracking.tracker import PlayerTracker
 from src.tracking.ball_interpolator import BallInterpolator
 from src.analytics.team_classifier import TeamClassifier

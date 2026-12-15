@@ -4,15 +4,17 @@
     <SchemaVersion>2.0</SchemaVersion>
     <ProjectGuid>958c1de6-93bc-4025-bfc3-ea3700e7032c</ProjectGuid>
     <ProjectHome>.</ProjectHome>
-    <StartupFile>Football_AI___Computer_Vision.py</StartupFile>
+    <StartupFile>dashboard.py</StartupFile>
     <SearchPath>
     </SearchPath>
     <WorkingDirectory>.</WorkingDirectory>
     <OutputPath>.</OutputPath>
     <Name>Football AI - Computer Vision</Name>
     <RootNamespace>Football AI - Computer Vision</RootNamespace>
-    <InterpreterId>Global|VisualStudio|Python 3.13.5</InterpreterId>
+    <InterpreterId>Global|VisualStudio|venv (Python 3.14 (64-bit))</InterpreterId>
     <IsWindowsApplication>False</IsWindowsApplication>
+    <SuppressPackageInstallationPrompt>True</SuppressPackageInstallationPrompt>
+    <SuppressConfigureTestFrameworkPrompt>true</SuppressConfigureTestFrameworkPrompt>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
     <DebugSymbols>true</DebugSymbols>
@@ -25,7 +27,6 @@
   <ItemGroup>
     <Compile Include="annotate_video.py" />
     <Compile Include="dashboard.py" />
-    <Compile Include="Football_AI___Computer_Vision.py" />
     <Compile Include="src\analytics\possession_tracker.py" />
     <Compile Include="src\analytics\team_classifier.py" />
     <Compile Include="src\tracking\ball_interpolator.py" />
@@ -51737,6 +51738,7 @@
   </ItemGroup>
   <ItemGroup>
     <InterpreterReference Include="Global|VisualStudio|Python 3.13.5" />
+    <InterpreterReference Include="Global|VisualStudio|venv (Python 3.14 (64-bit))" />
   </ItemGroup>
   <Import Project="$(MSBuildExtensionsPath32)\Microsoft\VisualStudio\v$(VisualStudioVersion)\Python Tools\Microsoft.PythonTools.targets" />
   <!-- Uncomment the CoreCompile target to enable the Build command in
