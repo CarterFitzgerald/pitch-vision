@@ -52,7 +52,7 @@ scipy==1.18.0
 setuptools==84.0.0
 shellingham==1.5.4
 six==1.17.0
-supervision==0.30.0
+supervision==0.33.4
 sympy==1.14.0
 threadpoolctl==3.6.0
 torch==2.13.0
