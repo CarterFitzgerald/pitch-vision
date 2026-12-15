@@ -33,7 +33,7 @@ jobs:
       - name: Compile Python files
         run: |
           python -m compileall -q src
-          python -m py_compile test_frame.py
+          python -m py_compile dashboard.py
 
       - name: Run tests
         run: |
