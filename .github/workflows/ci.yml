@@ -28,17 +28,12 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements.txt pytest
 
       - name: Compile Python files
         run: |
-          python -m compileall -q src
+          python -m compileall -q src eval
           python -m py_compile dashboard.py
 
       - name: Run tests
-        run: |
-          if [ -d "tests" ]; then
-            pytest -q
-          else
-            echo "No tests directory found - skipping pytest."
-          fi
+        run: python -m pytest -q

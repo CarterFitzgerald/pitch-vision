@@ -1,25 +1,17 @@
 import supervision as sv
-import numpy as np
 from trackers import ByteTrackTracker
 
 
 class PlayerTracker:
-    def __init__(self, fps: float = 25.0):
-        self.fps = fps
+    """Frame-to-frame player tracking. Broken tracks are rejoined later by identity.py."""
 
-        self.player_tracker = ByteTrackTracker()
-        self.ball_tracker   = ByteTrackTracker()
+    def __init__(self, fps: float = 25.0):
+        self._tracker = ByteTrackTracker(
+            frame_rate=fps,
+            track_activation_threshold=0.5,
+            high_conf_det_threshold=0.5,
+        )
 
     def update_players(self, detections: sv.Detections) -> sv.Detections:
-        if len(detections) == 0:
-            return detections
-        return self.player_tracker.update(detections)
-
-    def update_ball(self, detections: sv.Detections) -> sv.Detections:
-        if len(detections) == 0:
-            return detections
-        return self.ball_tracker.update(detections)
-
-    def reset(self):
-        self.player_tracker.reset()
-        self.ball_tracker.reset()
+        # Empty frames must still be passed on, so that lost tracks can expire.
+        return self._tracker.update(detections)

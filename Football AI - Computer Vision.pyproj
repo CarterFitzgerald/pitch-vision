@@ -27,9 +27,22 @@
   <ItemGroup>
     <Compile Include="annotate_video.py" />
     <Compile Include="dashboard.py" />
+    <Compile Include="conftest.py" />
+    <Compile Include="eval\evaluate.py" />
+    <Compile Include="src\analytics\teams.py" />
+    <Compile Include="src\pipeline\analyse.py" />
+    <Compile Include="src\pipeline\collect.py" />
+    <Compile Include="src\pipeline\records.py" />
+    <Compile Include="src\pitch\mapper.py" />
+    <Compile Include="src\pitch\template.py" />
+    <Compile Include="src\render\dashboard_view.py" />
+    <Compile Include="src\tracking\ball_path.py" />
+    <Compile Include="src\tracking\identity.py" />
+    <Compile Include="tests\helpers.py" />
+    <Compile Include="tests\test_ball_and_possession.py" />
+    <Compile Include="tests\test_identity.py" />
+    <Compile Include="tests\test_pitch.py" />
     <Compile Include="src\analytics\possession_tracker.py" />
-    <Compile Include="src\analytics\team_classifier.py" />
-    <Compile Include="src\tracking\ball_interpolator.py" />
     <Compile Include="src\tracking\tracker.py" />
     <Compile Include="src\training\train_ball.py" />
     <Compile Include="src\training\train_field.py" />
