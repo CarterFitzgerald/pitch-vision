@@ -5,6 +5,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
+from src.analytics.events import CROSS, FINAL_THIRD, INTERCEPTION, PASS, TACKLE, Event
 from src.analytics.movement import track_people
 from src.analytics.possession_tracker import ROLLING_SECONDS, possession_share
 from src.pipeline.analyse import MatchAnalysis
@@ -17,6 +18,7 @@ PANEL_W = 400
 DASHBOARD_SIZE = (VIDEO_W + PANEL_W, VIDEO_H)
 TEAM_NAMES = ("Team A", "Team B")
 TRAIL_SECONDS = 1.6
+CAPTION_SECONDS = 2.0
 
 PANEL_BG = (28, 20, 20)
 TEXT, MUTED, RULE = (235, 235, 235), (150, 150, 150), (60, 50, 50)
@@ -44,6 +46,23 @@ def _map_point(xy) -> tuple[int, int]:
     return int(round(x)), int(round(y))
 
 
+def _known_at(event: Event) -> int:
+    """The frame at which an event's outcome is clear."""
+    return event.frame if event.end_frame is None else event.end_frame
+
+
+def _caption(event: Event) -> str:
+    team = TEAM_NAMES[event.team]
+    if event.type == PASS:
+        kind = "Failed pass" if not event.complete else (
+            "Progressive pass" if event.progressive else "Pass")
+        return f"{kind}, {team}, {event.length:.0f} m"
+    if event.type == FINAL_THIRD:
+        return f"Final third entry, {team}, {event.corridor}"
+    names = {CROSS: "Cross", INTERCEPTION: "Interception", TACKLE: "Tackle"}
+    return f"{names.get(event.type, 'Throw-in')}, {team}"
+
+
 class DashboardView:
     def __init__(self, analysis: MatchAnalysis):
         self.a = analysis
@@ -54,6 +73,7 @@ class DashboardView:
                 self._people[frame].append((p, row))
         self._blank = self._blank_panel()
         self._speed, self._running = self._movement()
+        self._passes, self._captions = self._events()
 
     def _movement(self):
         """Speed of each player per frame, and each team's distance and time so far."""
@@ -67,6 +87,20 @@ class DashboardView:
                 if p.role != REFEREE and p.team >= 0:
                     running[f, p.team] += (v / a.fps, 1 / a.fps)
         return speed, np.cumsum(running, axis=0)
+
+    def _events(self):
+        """Passes completed and attempted by each team so far, and the caption, per frame."""
+        n = len(self.a.records)
+        passes = np.zeros((n, 2, 2), int)       # frame, team, (completed, attempted)
+        captions: list[Event | None] = [None] * n
+        # An entry into the final third is shown over the pass that made it.
+        for e in sorted(self.a.events, key=lambda e: (_known_at(e), e.type == FINAL_THIRD)):
+            f = _known_at(e)
+            if e.type == PASS:
+                passes[f, e.team] += (bool(e.complete), 1)
+            until = min(n, f + int(CAPTION_SECONDS * self.a.fps))
+            captions[f:until] = [e] * (until - f)
+        return np.cumsum(passes, axis=0), captions
 
     def draw(self, frame: np.ndarray, i: int) -> np.ndarray:
         return np.hstack([self._video(frame, i), self._panel(i)])
@@ -97,6 +131,13 @@ class DashboardView:
             if ball.status == DETECTED:
                 cv2.fillPoly(out, [tip], BALL_COLOUR, cv2.LINE_AA)
             cv2.polylines(out, [tip], True, (255, 255, 255), 1, cv2.LINE_AA)
+        event = self._captions[i]
+        if event is not None:
+            text = _caption(event)
+            (tw, _), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, 0.5, 1)
+            cv2.rectangle(out, (12, VIDEO_H - 40), (tw + 44, VIDEO_H - 12), PANEL_BG, -1)
+            cv2.circle(out, (26, VIDEO_H - 26), 6, self.a.team_colours[event.team], -1, cv2.LINE_AA)
+            _text(out, text, (38, VIDEO_H - 21), 0.5)
         return out
 
     # ── Panel ─────────────────────────────────────────────────────────────────
@@ -158,16 +199,18 @@ class DashboardView:
         counts = [sum(t == k for t, _ in a.positions[i].values()) for k in (0, 1)]
         metres, seconds = self._running[i, :, 0], self._running[i, :, 1]
         pace = " v ".join(f"{60 * m / s:.0f}" if s > 30 else "-" for m, s in zip(metres, seconds))
-        for y, label, value in ((200, "In possession", who),
-                                (218, "Players in view", f"{counts[0]} v {counts[1]}"),
-                                (236, "Metres per min", f"{pace}  (per player)")):
+        passes = " v ".join(f"{done}/{tried}" for done, tried in self._passes[i])
+        for y, label, value in ((203, "In possession", who),
+                                (219, "Players in view", f"{counts[0]} v {counts[1]}"),
+                                (235, "Metres per min", f"{pace}  (per player)"),
+                                (251, "Passes completed", passes)):
             _text(panel, label, (20, y), 0.42, MUTED)
             _text(panel, value, (160, y), 0.42)
         for k, x in ((0, 20), (1, 120)):
-            cv2.circle(panel, (x + 5, 263), 5, a.team_colours[k], -1, cv2.LINE_AA)
-            _text(panel, TEAM_NAMES[k], (x + 16, 267), 0.42)
-        cv2.circle(panel, (225, 263), 4, BALL_COLOUR, -1, cv2.LINE_AA)
-        _text(panel, "Ball", (235, 267), 0.42)
+            cv2.circle(panel, (x + 5, 271), 5, a.team_colours[k], -1, cv2.LINE_AA)
+            _text(panel, TEAM_NAMES[k], (x + 16, 275), 0.42)
+        cv2.circle(panel, (225, 271), 4, BALL_COLOUR, -1, cv2.LINE_AA)
+        _text(panel, "Ball", (235, 275), 0.42)
         self._map(panel, i)
         return panel
 

@@ -1,0 +1,12 @@
+kind,frame,end_frame,team,complete
+checked,0,750,,
+pass,54,,left,yes
+pass,122,,left,yes
+pass,302,,left,no
+pass,368,,right,no
+pass,408,,left,no
+pass,521,,right,yes
+pass,566,,right,yes
+pass,643,,right,yes
+pass,674,,right,yes
+pass,712,,right,yes

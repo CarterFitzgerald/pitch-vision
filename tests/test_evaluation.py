@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 import pytest
 
-from eval.evaluate import score_ball, score_people, score_possession
+from eval.evaluate import score_ball, score_passes, score_people, score_possession
 from src.pipeline.video import Video, frame_step
 from src.tracking.identity import GOALKEEPER, PLAYER, REFEREE
 
@@ -64,3 +64,21 @@ def test_people_need_the_right_role_and_team():
     assert scores == {"outfield": [(0, True), (0, False)],   # a referee is not a player
                       "keeper": [(0, True)],
                       "referee": [(0, False)]}               # nobody tracked there
+
+
+def test_passes_are_matched_once_and_false_ones_listed():
+    from src.analytics.events import PASS, Event
+
+    def detected(frame, team, complete=True):
+        return Event(PASS, frame, team, 1, np.zeros(2), np.ones(2), frame + 10, complete)
+
+    analysis = SimpleNamespace(fps=25.0, events=[detected(100, 0), detected(300, 1, False),
+                                                 detected(400, 0), detected(550, 0), detected(900, 0)])
+    rows = [dict(zip(("kind", "frame", "end_frame", "team", "complete"), r)) for r in (
+        ("checked", "0", "600", "", ""), ("unclear", "500", "600", "", ""),
+        ("pass", "105", "", "left", "yes"), ("pass", "112", "", "left", "yes"),
+        ("pass", "298", "", "right", "yes"))]
+    found, outcome, false = score_passes(rows, analysis, step=1)
+    assert found == [(105, True), (112, False), (298, True)]
+    assert outcome == [(105, True), (298, False)]
+    assert false == [400]                       # 550 is unclear, 900 wasn't checked

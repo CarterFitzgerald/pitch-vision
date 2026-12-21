@@ -49,6 +49,7 @@ class BallPoint:
     image: np.ndarray                 # centre, source pixels
     pitch: np.ndarray                 # metres (assumes the ball is on the ground)
     status: str
+    confidence: float = 0.0           # of the detection; 0 when estimated
 
 
 def _candidates(rec: FrameRecord) -> np.ndarray:
@@ -150,7 +151,7 @@ def find_ball_path(records: list[FrameRecord], fps: float) -> list[Optional[Ball
     points: list[Optional[BallPoint]] = [None] * len(records)
     for f, c in path.items():
         cand = candidates[f][c]
-        points[f] = BallPoint(cand[:2], cand[2:4], DETECTED)
+        points[f] = BallPoint(cand[:2], cand[2:4], DETECTED, float(cand[4]))
 
     frames = sorted(path)
     for a, b in zip(frames[:-1], frames[1:]):
