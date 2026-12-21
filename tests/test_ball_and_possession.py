@@ -2,7 +2,8 @@ import numpy as np
 
 from src.analytics.possession_tracker import assign_possession, possession_share
 from src.tracking.ball_path import DETECTED, ESTIMATED, find_ball_path
-from tests.helpers import FPS, record
+from src.pitch.mapper import project
+from tests.helpers import FPS, camera, record
 
 
 def test_ignores_a_confident_false_ball():
@@ -55,3 +56,36 @@ def test_possession_lapses_when_ball_is_lost():
 def test_share_ignores_empty_frames():
     assert possession_share([0, 0, 0, 1, -1, -1]) == (75.0, 25.0)
     assert possession_share([-1]) == (50.0, 50.0)
+
+
+def pixel(x, y):
+    return tuple(project(camera(), np.array([[x, y]], float))[0])
+
+
+def test_ignores_a_mark_on_the_grass():
+    mark = (*pixel(60, 20), 0.8)
+    # Play passes by with a weaker ball; without it, only the mark is ever seen.
+    records = [record(balls=[mark, (*pixel(40 + 0.01 * i, 45), 0.5)] if i % 250 < 125 else [mark])
+               for i in range(1500)]
+    path = find_ball_path(records, FPS)
+    found = [p for p in path if p is not None]
+    assert len(found) >= 750
+    assert all(abs(p.pitch[1] - 45) < 1 for p in found)
+
+
+def test_keeps_a_real_ball_waiting_for_a_free_kick():
+    records = [record(balls=[(*pixel(60, 20), 0.6)]) for _ in range(int(20 * FPS))]
+    assert all(p is not None for p in find_ball_path(records, FPS))
+
+
+def test_ignores_a_spare_ball_beside_the_pitch():
+    records = [record(balls=[(*pixel(50, 69.8), 0.9)]) for _ in range(int(5 * FPS))]
+    assert all(p is None for p in find_ball_path(records, FPS))
+
+
+def test_finds_the_ball_again_far_away_after_a_long_gap():
+    records = [record(balls=[(*pixel(35, 30), 0.7)] if i < 50 else
+                      [(*pixel(75, 10), 0.7)] if i >= 150 else []) for i in range(200)]
+    path = find_ball_path(records, FPS)
+    assert path[10] is not None and path[190] is not None
+    assert path[100] is None
