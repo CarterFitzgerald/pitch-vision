@@ -42,7 +42,7 @@ jobs:
           pip install -r requirements.txt pytest ruff
 
       - name: Check for errors in the code
-        run: ruff check --select E9,F src eval tests dashboard.py
+        run: ruff check --select E9,F src eval tests dashboard.py app.py
 
       - name: Run tests
         run: python -m pytest -q

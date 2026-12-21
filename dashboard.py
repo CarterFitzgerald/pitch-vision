@@ -8,6 +8,7 @@ Analyse a match clip and write the annotated dashboard video.
 import argparse
 import os
 import sys
+from fractions import Fraction
 from pathlib import Path
 
 import cv2
@@ -19,27 +20,31 @@ BALL_MODEL_PATH = "runs/detect/runs/ball/yolo26x_match/weights/best.pt"
 PITCH_MODEL_PATH = "runs/pose/runs/field/yolo26x_pose/weights/best.pt"
 
 
-def render(analysis, video_path: str, output_path: str) -> None:
+def render(analysis, video_path: str, output_path: str, preview: bool = True) -> None:
+    import av
+
     from src.pipeline.video import Video
     from src.render.dashboard_view import DASHBOARD_SIZE, DashboardView
 
     os.makedirs(os.path.dirname(output_path) or ".", exist_ok=True)
     view = DashboardView(analysis)
-    writer = cv2.VideoWriter(output_path, cv2.VideoWriter_fourcc(*"mp4v"),
-                             analysis.fps, DASHBOARD_SIZE)
-    if not writer.isOpened():
-        raise OSError(f"Cannot write to {output_path}")
-    preview = True
-    for i, frame in zip(range(len(analysis.records)), Video(video_path).frames()):
-        image = view.draw(frame, i)
-        writer.write(image)
-        if preview:
-            cv2.imshow("Pitch Vision", image)
-            if cv2.waitKey(1) & 0xFF == ord("q"):
-                cv2.destroyAllWindows()
-                preview = False
-    writer.release()
-    cv2.destroyAllWindows()
+    # H.264, because it plays in a browser (for app.py). OpenCV can't always write it.
+    with av.open(output_path, "w", options={"movflags": "faststart"}) as out:
+        stream = out.add_stream("libx264", rate=Fraction(analysis.fps).limit_denominator(1001),
+                                options={"crf": "23", "preset": "veryfast"})
+        stream.width, stream.height = DASHBOARD_SIZE
+        stream.pix_fmt = "yuv420p"
+        for i, frame in zip(range(len(analysis.records)), Video(video_path).frames()):
+            image = view.draw(frame, i)
+            out.mux(stream.encode(av.VideoFrame.from_ndarray(image, format="bgr24")))
+            if preview:
+                cv2.imshow("Pitch Vision", image)
+                if cv2.waitKey(1) & 0xFF == ord("q"):
+                    cv2.destroyAllWindows()
+                    preview = False
+        out.mux(stream.encode())
+    if preview:
+        cv2.destroyAllWindows()
 
 
 def main() -> int:

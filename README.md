@@ -2,9 +2,9 @@
 
 ![CI Status](https://github.com/CarterFitzgerald/pitch-vision/actions/workflows/ci.yml/badge.svg)
 
-A football match analysis system built with computer vision and machine learning. It takes match video from a tactical camera, detects and tracks the players and the ball, maps everyone onto a real pitch in metres, tells the teams apart by shirt colour, and measures possession, speed and distance. The results are saved as data files and a dashboard video. Detection uses YOLO26 models trained on three Roboflow datasets, with the ball model fine-tuned on hand-checked frames from full matches.
+A football match analysis system built with computer vision and machine learning. It takes match video from a tactical camera, detects and tracks the players and the ball, maps everyone onto a real pitch in metres, tells the teams apart by shirt colour, and measures possession, passes, speed and distance. The results are saved as data files and a dashboard video, and can be explored in an interactive Streamlit dashboard. Detection uses YOLO26 models trained on three Roboflow datasets, with the ball model fine-tuned on hand-checked frames from full matches.
 
-> **Status:** In development. Detection, tracking, pitch mapping, teams, possession, speed and distance, data export and the dashboard are working. Pass detection is next.
+> **Status:** In development. Detection, tracking, pitch mapping, teams, possession, passes and other events, speed and distance, data export, the dashboard video and the first version of the interactive dashboard are working. Tactical analysis is next.
 
 ---
 
@@ -16,9 +16,11 @@ A football match analysis system built with computer vision and machine learning
 - **Teams** — The two most common shirt colours become the teams, with no manual labelling. People in other shirts are goalkeepers or officials, told apart by where that shirt is usually seen. Goalkeepers are assigned to the team defending their end.
 - **Ball path** — A search over the whole clip finds the most plausible route through all ball detections, which skips false detections that would need an impossible jump. Marks on the grass and spare balls beside the pitch are found by the fact that they never move, and ignored. Gaps of up to a second are filled in.
 - **Possession** — Based on who controls the ball within 2 m on the pitch. A team keeps possession while its pass is travelling.
+- **Passes and events** — The gap between one player's control of the ball and the next becomes a completed pass, a failed pass with an interception, or a tackle. Headers and first-time passes are picked up from sharp changes in the ball's direction beside a player. Passes are counted [the way Opta does](https://www.statsperform.com/opta-event-definitions/): through balls, goal kicks and free kicks are passes, while crosses and throw-ins are separate events. Progressive passes (at least 10 m closer to goal) and entries into the final third by the left, centre or right are marked too.
 - **Speed and distance** — Positions are smoothed over about a second, because box jitter alone would add 40–60% to the distance run. Anything faster than 10.5 m/s is treated as a tracking error and left out. High-speed running (over 19.8 km/h) and sprints (over 25.2 km/h for a second) are counted.
-- **Data export** — Every run writes `tracks.csv`, `ball.csv`, `possession.csv`, `players.csv` and `summary.json` to `output/<video name>/`, in metres on the pitch.
-- **Dashboard** — Annotated video beside possession bars, running rates, the speed of the player on the ball and a top-down map, saved to `output/<video name>_dashboard.mp4`.
+- **Data export** — Every run writes `tracks.csv`, `ball.csv`, `possession.csv`, `events.csv`, `players.csv`, `summary.json` and a pass map (`pass_map.png`) to `output/<video name>/`, in metres on the pitch.
+- **Interactive dashboard** — A Streamlit app that reads the exported files: team comparison, possession over time, an event timeline, event replay, pass maps, final-third entries, a player table and downloads, with a time filter. Features still to come are shown as "Planned" cards.
+- **Dashboard video** — Annotated video with event captions, beside possession bars, pass counts, running rates, the speed of the player on the ball and a top-down map, saved to `output/<video name>_dashboard.mp4`.
 
 ---
 
@@ -33,11 +35,15 @@ The clip is analysed in full before anything is drawn, so decisions can use what
    ├── YOLO26 players ── ByteTrack ──────►   ├── identity.py     players, roles, teams
    ├── YOLO26 ball ── all candidates ────►   ├── ball_path.py    one plausible ball path
    └── YOLO26-pose ── PitchMapper ───────►   ├── possession_tracker.py
+                                             ├── touches.py, events.py   passes and more
         (rough guess → snap to lines         └── movement.py     speed and distance
          → follow camera motion)                       │
                                                        ▼
-                                           export.py ──────────► CSV and JSON files
+                                           export.py ──────────► CSV and JSON files, pass map
                                            dashboard_view.py ──► dashboard video
+                                                       │
+                                                       ▼
+                                           app.py (Streamlit) reads both
 ```
 
 ---
@@ -63,7 +69,8 @@ Datasets are not included in this repo. Download them from the links above and p
 - **YOLO26 / YOLO26-pose** (Ultralytics) — player, ball and pitch keypoint detection
 - **trackers** (Roboflow) — ByteTrack multi-object tracking
 - **supervision** — detections handling and annotation
-- **OpenCV** — video I/O and drawing
+- **OpenCV** — video reading and drawing; **PyAV** — H.264 video that plays in a browser
+- **Streamlit** and **Plotly** — interactive dashboard; **pandas** — its tables
 - **SciPy** — line fitting, track matching and smoothing
 - **NumPy** — numerical processing
 - **pytest** and **ruff** — tests on synthetic scenes and error checks, run by GitHub Actions on every push and pull request
@@ -86,12 +93,14 @@ pitch-vision/
 │   ├── pipeline/              # video.py, collect.py (models), analyse.py, export.py, records.py
 │   ├── pitch/                 # mapper.py (pixels → metres), template.py (pitch markings)
 │   ├── tracking/              # tracker.py, identity.py, ball_path.py
-│   ├── analytics/             # teams.py, possession_tracker.py, movement.py
-│   ├── render/                # dashboard_view.py
+│   ├── analytics/             # teams.py, possession_tracker.py, touches.py, events.py, movement.py
+│   ├── render/                # dashboard_view.py, pass_map.py
+│   ├── app/                   # data.py, charts.py (used by app.py)
 │   └── training/              # train_*.py, ball_data.py (extra ball data)
 ├── eval/                      # Hand-labelled frames and scoring script
 ├── tests/
 ├── dashboard.py               # Entry point: runs the full pipeline
+├── app.py                     # Interactive dashboard (Streamlit)
 ├── requirements.txt
 └── README.md
 ```
@@ -169,6 +178,14 @@ python dashboard.py --video data/video/match.mp4
 - Videos at 50 or 60 fps are analysed at half that rate, which saves time and loses little.
 - Model paths are set at the top of `dashboard.py`. Update them if your training runs saved weights elsewhere.
 
+### Open the interactive dashboard
+
+```bash
+streamlit run app.py
+```
+
+It lists every clip analysed with `dashboard.py` and needs no GPU or models. Clips analysed before `events.csv` was added have to be analysed again.
+
 ### Tests and evaluation
 
 ```bash
@@ -210,11 +227,17 @@ Scored against hand-labelled frames from three clips of three different matches.
 | Outfield players on the right team | 158 / 160 | 149 → 152 / 152 | 81 → 136 / 144 |
 | Goalkeepers recognised | 4 / 4 | 2 → 5 / 5 | 6 / 6 |
 | Referees recognised | 20 / 21 | 4 → 13 / 14 | 6 → 7 / 12 |
+| Passes found | 9 / 10 | 29 / 29 | 14 / 16 |
+| Of those, completed or failed correctly | 8 / 9 | 29 / 29 | 10 / 13 |
+| False passes | 0 | 1 | 9 |
+| Passes counted in total (by eye → program) | 10 → 9 | 29 → 35 | 16 → 25 |
 
 These three clips were used to find and fix problems, so expect somewhat lower scores on a new match. `match_2` also comes from a match that appears in the Roboflow training images, which flatters it. What is still wrong is mostly detection:
 
 - **Ball**: the misses left are balls held in a goalkeeper's hands, waiting on the corner spot, or blurred by a hard pass.
 - **Referees**: most misses in `match_4` are assistant referees on the touchline who are never tracked.
+
+Passes were labelled by eye over the whole of all three clips, 55 in total. Moments too unclear to judge, such as goalmouth scrambles, aren't scored, which is why the total for `match` is higher than its passes and false passes together. The rules were adjusted on these same passes and only six of them failed, so treat the pass figures as a guide rather than a measured accuracy. The count is still too high on `match_4`, mostly because of stoppages and long balls. Crosses, throw-ins, interceptions, tackles and final-third entries have not been scored.
 
 "In the right place" means within 15 pixels at 1080p, scaled for other sizes. Frames that couldn't be judged by eye are left out. Another clip is being held back as a final test and is not used for development.
 
@@ -230,9 +253,11 @@ These three clips were used to find and fix problems, so expect somewhat lower s
 - [x] Pitch mapping in metres, stable players, goalkeeper teams and a top-down map
 - [x] Data export (tracks, ball, possession, players), speed and distance
 - [x] Testing and tuning on three different matches, with a ball model fine-tuned on match footage
-- [ ] Event detection: passes, pass map, final-third entries, progressive passes, passing network
+- [x] Event detection: passes, pass map, progressive passes, interceptions, tackles, final-third entries
+- [ ] Passing network
 - [ ] Tactical analysis: territory, pressure, formations, expected threat
-- [ ] Interactive Streamlit dashboard with a timeline, player comparison and PDF report
+- [x] Interactive Streamlit dashboard with a timeline, event replay, pass maps and downloads
+- [ ] Player comparison, PDF report and confidence indicators in the dashboard
 - [ ] Full matches: save and resume, half-time side swap, and a final score on unseen footage
 
 ---
@@ -244,6 +269,9 @@ These three clips were used to find and fix problems, so expect somewhat lower s
 - **Marks on the grass** — A spot that keeps looking like a ball is ignored, so a real ball resting exactly there is missed too.
 - **Balls in the air** — Positions assume the ball is on the ground, so a high ball appears further away on the map than it really is.
 - **Contested balls** — Possession can go to the wrong side when players from both teams are within reach.
+- **Stoppages** — The program doesn't know when play has stopped, so a ball kicked back for a free kick or throw-in can be counted as a pass. Moments when the ball can barely be seen are left out, which removes some of them.
+- **Failed passes** — Long and high balls are the hardest: one can be missed, or the wrong player credited with receiving it. Tackles in a crowd are rough guesses.
+- **Crosses and throw-ins** — Told apart from passes only by where they start and end, so some are still counted as passes or missed.
 - **Similar kits** — Teams must wear clearly different shirt colours, and a goalkeeper dressed much like an outfield team may be counted as one of its players.
 - **Pitch size** — Assumed to be 105 × 68 m.
 - **Team names** — Team A is always the side defending the left goal, so the names would swap at half-time.

@@ -29,5 +29,9 @@ def test_writes_every_file(tmp_path):
     assert {"frame", "player", "x_m", "y_m", "speed_m_s"} <= set(tracks[0])
     with open(folder / "possession.csv") as f:
         assert "A" in {row["team"] for row in csv.DictReader(f)}
+    with open(folder / "events.csv") as f:
+        assert {"type", "team", "player", "progressive", "corridor"} <= set(next(csv.reader(f)))
+    assert (folder / "pass_map.png").stat().st_size > 1000
+    assert "passes_completed" in summary["teams"]["A"]
     with open(folder / "ball.csv") as f:
         assert sum(1 for _ in f) == 101

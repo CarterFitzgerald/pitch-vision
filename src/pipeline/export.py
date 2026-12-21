@@ -4,8 +4,10 @@ Writes an analysed clip as plain files, for spreadsheets, notebooks and later to
 tracks.csv      one row per person per frame: smoothed position and speed
 ball.csv        one row per frame: ball position, and whether it was seen or estimated
 possession.csv  one row per frame: team in possession and the player on the ball
+events.csv      passes, crosses, throw-ins, interceptions, tackles and entries into the final third
+pass_map.png    each team's passes drawn on the pitch, attacking to the right
 players.csv     one row per tracked person: time seen, distance, speed, sprints
-summary.json    the clip, kit colours, possession share and team running figures
+summary.json    the clip, kit colours, possession share, team running and passing figures
 
 Positions are metres on a 105 x 68 m pitch, origin at the corner on the far
 touchline and left goal line. Team A defends the left goal. A player who drops out
@@ -20,9 +22,11 @@ from pathlib import Path
 
 import numpy as np
 
+from src.analytics.events import CROSS, PASS, THROW_IN, team_stats
 from src.analytics.movement import Track, summarise, track_people
 from src.analytics.possession_tracker import possession_share
 from src.pipeline.analyse import MatchAnalysis
+from src.render.pass_map import save_pass_map
 from src.tracking.identity import REFEREE
 
 TEAM_NAMES = {0: "A", 1: "B", -1: ""}
@@ -30,6 +34,10 @@ TEAM_NAMES = {0: "A", 1: "B", -1: ""}
 
 def _number(value, digits: int = 2):
     return "" if value is None or np.isnan(value) else round(float(value), digits)
+
+
+def _number_or_none(value, digits: int = 1):
+    return None if value is None else round(float(value), digits)
 
 
 def _write(path: Path, header: list[str], rows) -> None:
@@ -66,6 +74,24 @@ def export(analysis: MatchAnalysis, folder: str | Path) -> Path:
            [(f, round(f / fps, 3), TEAM_NAMES[p.team], "" if p.player is None else p.player)
             for f, p in enumerate(a.possession)])
 
+    def point(xy):
+        return ("", "") if xy is None else (round(float(xy[0]), 1), round(float(xy[1]), 1))
+
+    def yes_no(value):
+        return "" if value is None else "yes" if value else "no"
+
+    _write(folder / "events.csv",
+           ["type", "frame", "time_s", "end_time_s", "team", "player", "to_player", "complete",
+            "x_m", "y_m", "end_x_m", "end_y_m", "length_m", "progressive", "corridor", "method"],
+           [(e.type, e.frame, round(e.frame / fps, 2),
+             "" if e.end_frame is None else round(e.end_frame / fps, 2),
+             TEAM_NAMES[e.team], e.player, "" if e.receiver is None else e.receiver,
+             yes_no(e.complete), *point(e.start), *point(e.end),
+             _number(e.length, 1) if e.type in (PASS, CROSS, THROW_IN) else "",
+             yes_no(e.progressive) if e.type == PASS else "", e.corridor, e.method)
+            for e in a.events])
+    save_pass_map(a, folder / "pass_map.png")
+
     stats = {pid: summarise(t, fps) for pid, t in tracks.items()}
     _write(folder / "players.csv",
            ["player", "team", "role", "first_seen_s", "last_seen_s", "seconds_measured",
@@ -79,6 +105,7 @@ def export(analysis: MatchAnalysis, folder: str | Path) -> Path:
     teams = {}
     for team in (0, 1):
         mine = [stats[p.id] for p in a.players if p.team == team and p.role != REFEREE]
+        passing = team_stats(a.events, team)
         seconds = sum(s.seconds for s in mine)
         distance = sum(s.distance for s in mine)
         teams[TEAM_NAMES[team]] = {
@@ -89,6 +116,14 @@ def export(analysis: MatchAnalysis, folder: str | Path) -> Path:
             "high_speed_share": round(sum(s.high_speed_distance for s in mine) / distance, 3)
             if distance else None,
             "sprints": sum(s.sprints for s in mine),
+            "passes": passing.attempted,
+            "passes_completed": passing.completed,
+            "pass_accuracy_percent": _number_or_none(passing.accuracy),
+            "progressive_passes": passing.progressive,
+            "crosses": passing.crosses,
+            "interceptions": passing.interceptions,
+            "tackles": passing.tackles,
+            "final_third_entries": passing.entries,
         }
     summary = {
         "frames": len(a.records),
