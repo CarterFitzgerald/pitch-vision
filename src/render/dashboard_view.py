@@ -5,6 +5,7 @@ from __future__ import annotations
 import cv2
 import numpy as np
 
+from src.analytics.movement import track_people
 from src.analytics.possession_tracker import ROLLING_SECONDS, possession_share
 from src.pipeline.analyse import MatchAnalysis
 from src.pitch.template import LENGTH, WIDTH, pitch_polylines
@@ -52,6 +53,20 @@ class DashboardView:
             for frame, row in p.detections.items():
                 self._people[frame].append((p, row))
         self._blank = self._blank_panel()
+        self._speed, self._running = self._movement()
+
+    def _movement(self):
+        """Speed of each player per frame, and each team's distance and time so far."""
+        a, n = self.a, len(self.a.records)
+        speed: list[dict[int, float]] = [{} for _ in range(n)]
+        running = np.zeros((n, 2, 2))           # frame, team, (metres, seconds)
+        for p, track in zip(a.players, track_people(a.players, a.records, a.fps).values()):
+            ok = ~np.isnan(track.speed)
+            for f, v in zip(track.frames[ok], track.speed[ok]):
+                speed[f][p.id] = float(v)
+                if p.role != REFEREE and p.team >= 0:
+                    running[f, p.team] += (v / a.fps, 1 / a.fps)
+        return speed, np.cumsum(running, axis=0)
 
     def draw(self, frame: np.ndarray, i: int) -> np.ndarray:
         return np.hstack([self._video(frame, i), self._panel(i)])
@@ -138,16 +153,21 @@ class DashboardView:
             who = f"{TEAM_NAMES[now.team]} (ball loose)"
         else:
             who = f"{TEAM_NAMES[now.team]}, player {now.player}"
+            if now.player in self._speed[i]:
+                who += f", {3.6 * self._speed[i][now.player]:.0f} km/h"
         counts = [sum(t == k for t, _ in a.positions[i].values()) for k in (0, 1)]
-        for y, label, value in ((207, "In possession", who),
-                                (227, "Players in view", f"{counts[0]} v {counts[1]}")):
+        metres, seconds = self._running[i, :, 0], self._running[i, :, 1]
+        pace = " v ".join(f"{60 * m / s:.0f}" if s > 30 else "-" for m, s in zip(metres, seconds))
+        for y, label, value in ((200, "In possession", who),
+                                (218, "Players in view", f"{counts[0]} v {counts[1]}"),
+                                (236, "Metres per min", f"{pace}  (per player)")):
             _text(panel, label, (20, y), 0.42, MUTED)
             _text(panel, value, (160, y), 0.42)
         for k, x in ((0, 20), (1, 120)):
-            cv2.circle(panel, (x + 5, 258), 5, a.team_colours[k], -1, cv2.LINE_AA)
-            _text(panel, TEAM_NAMES[k], (x + 16, 262), 0.42)
-        cv2.circle(panel, (225, 258), 4, BALL_COLOUR, -1, cv2.LINE_AA)
-        _text(panel, "Ball", (235, 262), 0.42)
+            cv2.circle(panel, (x + 5, 263), 5, a.team_colours[k], -1, cv2.LINE_AA)
+            _text(panel, TEAM_NAMES[k], (x + 16, 267), 0.42)
+        cv2.circle(panel, (225, 263), 4, BALL_COLOUR, -1, cv2.LINE_AA)
+        _text(panel, "Ball", (235, 267), 0.42)
         self._map(panel, i)
         return panel
 

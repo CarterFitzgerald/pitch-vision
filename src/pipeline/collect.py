@@ -10,6 +10,7 @@ import supervision as sv
 
 from src.analytics.teams import jersey_colour
 from src.pipeline.records import CLASS_BALL, FrameRecord, foot_points
+from src.pipeline.video import Video
 from src.pitch.mapper import PitchMapper
 from src.tracking.tracker import PlayerTracker
 
@@ -17,6 +18,7 @@ PLAYERS_CONF = 0.3
 BALL_CONF = 0.08
 BALL_IOU = 0.3
 MODEL_SIZE = 1280
+BALL_SIZE = 2560            # must suit the ball weights in use: see train_ball.py
 
 
 def make_keypoint_fn(model) -> Callable[[np.ndarray], Optional[np.ndarray]]:
@@ -49,26 +51,19 @@ def ball_candidates(players: sv.Detections, ball: sv.Detections) -> np.ndarray:
     return boxes[keep]
 
 
-def collect(video_path, players_model, ball_model, pitch_model, progress=None) -> tuple[list[FrameRecord], float]:
-    cap = cv2.VideoCapture(video_path)
-    if not cap.isOpened():
-        raise FileNotFoundError(f"Cannot open video at {video_path}")
-    fps = cap.get(cv2.CAP_PROP_FPS)
-    total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-    size = (int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT)))
-
-    tracker = PlayerTracker(fps=fps)
-    mapper = PitchMapper(make_keypoint_fn(pitch_model), size)
+def collect(video_path, players_model, ball_model, pitch_model, progress=None,
+            ball_size: int = BALL_SIZE) -> tuple[list[FrameRecord], float]:
+    """One record per frame given by Video, and the frame rate of those records."""
+    video = Video(video_path)
+    tracker = PlayerTracker(fps=video.fps)
+    mapper = PitchMapper(make_keypoint_fn(pitch_model), video.size)
     records: list[FrameRecord] = []
 
-    while True:
-        ok, frame = cap.read()
-        if not ok:
-            break
+    for frame in video.frames():
         detected = sv.Detections.from_ultralytics(players_model(
             frame, conf=PLAYERS_CONF, imgsz=MODEL_SIZE, verbose=False)[0])
         ball = sv.Detections.from_ultralytics(ball_model(
-            frame, conf=BALL_CONF, iou=BALL_IOU, imgsz=MODEL_SIZE, verbose=False)[0])
+            frame, conf=BALL_CONF, iou=BALL_IOU, imgsz=ball_size, verbose=False)[0])
 
         people = detected[detected.class_id != CLASS_BALL].with_nms(0.7, class_agnostic=True)
         people = tracker.update_players(people)
@@ -87,6 +82,5 @@ def collect(video_path, players_model, ball_model, pitch_model, progress=None) -
             pitch_score=mapper.score,
         ))
         if progress:
-            progress(len(records), total)
-    cap.release()
-    return records, fps
+            progress(len(records), video.frame_count)
+    return records, video.fps

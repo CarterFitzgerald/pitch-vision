@@ -10,30 +10,46 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces a run that is still going.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     name: Python checks
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.13"
           cache: pip
 
+      # The runner has no GPU, so take the much smaller CPU builds of PyTorch.
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pytest
+          pip install $(grep -E '^(torch|torchvision)==' requirements.txt) --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements.txt pytest ruff
 
-      - name: Compile Python files
-        run: |
-          python -m compileall -q src eval
-          python -m py_compile dashboard.py
+      - name: Check for errors in the code
+        run: ruff check --select E9,F src eval tests dashboard.py
 
       - name: Run tests
         run: python -m pytest -q
+
+      - name: Check that every command starts
+        run: |
+          python dashboard.py --help
+          python -m eval.evaluate --help
+          python -m src.training.ball_data --help
+          python -m src.training.train_ball --help

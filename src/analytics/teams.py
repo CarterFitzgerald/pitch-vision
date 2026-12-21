@@ -5,6 +5,7 @@ import numpy as np
 
 TORSO = (0.18, 0.50)         # top and bottom of the shirt, as fractions of box height
 TORSO_X = (0.25, 0.75)
+DARKEST = 0.7                # share of shirt pixels used, darkest first
 
 
 def jersey_colour(frame: np.ndarray, box: np.ndarray) -> np.ndarray:
@@ -12,7 +13,8 @@ def jersey_colour(frame: np.ndarray, box: np.ndarray) -> np.ndarray:
     Median Lab colour of the shirt, or NaN if it can't be measured.
 
     Grass is identified by comparison with the strip around the player's feet,
-    not by "is it green", so green shirts are not mistaken for grass.
+    not by "is it green", so green shirts are not mistaken for grass. The brightest
+    pixels are left out because on small players a white number washes out the shirt.
     """
     unknown = np.full(3, np.nan)
     x1, y1, x2, y2 = (int(v) for v in box)
@@ -33,4 +35,5 @@ def jersey_colour(frame: np.ndarray, box: np.ndarray) -> np.ndarray:
         shirt = lab[np.linalg.norm(lab - grass, axis=1) > 25]
         if len(shirt) >= 15:
             lab = shirt
+    lab = lab[lab[:, 0] <= np.quantile(lab[:, 0], DARKEST)]
     return np.median(lab, axis=0)
